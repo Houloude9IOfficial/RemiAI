@@ -28,6 +28,7 @@ import {
 import {
   isWorkSummary,
   latestWorkActivity,
+  partitionWorkText,
   workReplayPrefix,
   prepareWorkReplay,
   WORK_ACTIVITY_PART,
@@ -381,6 +382,35 @@ async function main() {
     assert.equal(latestWorkActivity(final)?.data.status, "cancelled");
     assert.equal(latestWorkActivity(final)?.data.endedAt, 8_000);
     assert.ok(final.some((part) => part.type === "text" && part.text === "Partial result"));
+  });
+
+  await okAsync("moves saved multi-sentence search narration into work activity", async () => {
+    const db = makeDb();
+    const narration = "I'll research the project thoroughly. Since the records are incomplete, I'll focus on official sources. Let me search for public mentions.";
+    const mixedProse = "I'll check the archive. The project launched in May. Let me search for more details.";
+    const answer = "I'll check again when new records are published.";
+    await periodicallyPersistMessages(8, [], streamFrom([
+      { type: "start", messageId: "msg-8" },
+      { type: "start-step" },
+      { type: "text-start", id: "narration" },
+      { type: "text-delta", id: "narration", delta: narration },
+      { type: "text-end", id: "narration" },
+      { type: "text-start", id: "mixed" },
+      { type: "text-delta", id: "mixed", delta: mixedProse },
+      { type: "text-end", id: "mixed" },
+      { type: "tool-input-available", toolCallId: "search", toolName: "web_search", input: {} },
+      { type: "finish-step" },
+      { type: "start-step" },
+      { type: "text-start", id: "answer" },
+      { type: "text-delta", id: "answer", delta: answer },
+      { type: "text-end", id: "answer" },
+      { type: "finish", finishReason: "stop" },
+    ]), undefined, undefined, db);
+
+    const saved = await persistedMessage(db, 8, "msg-8") as UIMessage["parts"];
+    const { answerParts, activityParts } = partitionWorkText(saved);
+    assert.deepEqual(answerParts.flatMap((part) => part.type === "text" ? [part.text] : []), [mixedProse, answer]);
+    assert.deepEqual(activityParts.filter(isWorkSummary).map((part) => part.text), [narration]);
   });
 
   await okAsync("seeds a fresh question reply after the saved answers", async () => {
