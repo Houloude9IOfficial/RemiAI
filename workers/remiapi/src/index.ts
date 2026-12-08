@@ -321,8 +321,8 @@ async function handleCurrency(url: URL, _request: Request, env: Env, cache: Cach
       );
     }
   }
-  // Fallback: exchangerate.host open fallback (also no key for basic usage) — best-effort
-  const fallbackUrl = `https://api.exchangerate.host/convert?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${amount}`;
+  // Fallback: keyless ECB rates in the exchangerate.host /convert shape (api.exchangerate.host now needs an access key) — best-effort
+  const fallbackUrl = `https://allratestoday.com/api/compat/exchangerate-host/convert?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${amount}`;
   try {
     const r = await fetchWithTimeout(fallbackUrl, timeoutMs(env), { headers: { Accept: "application/json" } });
     if (r.ok) {
@@ -331,7 +331,7 @@ async function handleCurrency(url: URL, _request: Request, env: Env, cache: Cach
       const info = j.info as Record<string, unknown> | undefined;
       const rate = typeof info?.rate === "number" ? (info.rate as number) : undefined;
       if (typeof result === "number") {
-        return json({ card: "currency", from, to, amount, converted: result, rate: rate ?? result / amount, source: "exchangerate.host" }, { headers: cors });
+        return json({ card: "currency", from, to, amount, converted: result, rate: rate ?? result / amount, source: "allratestoday-ecb" }, { headers: cors });
       }
     }
   } catch {}
